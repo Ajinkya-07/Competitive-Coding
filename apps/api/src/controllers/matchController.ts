@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Match } from "../models/Match";
 import { Submission } from "../models/Submission";
 import { Result } from "../models/Result";
+import { Question } from "../models/Question";
 import { Team } from "../models/Team";
 import { runAiJudge } from "../services/aiJudgeService";
 import { getSocketServer } from "../sockets/socketStore";
@@ -156,9 +157,10 @@ export async function evaluateMatch(req: AuthRequest, res: Response) {
         return res.json({ result: existing, ai: null, cached: true });
     }
 
-    const [teamASub, teamBSub] = await Promise.all([
+    const [teamASub, teamBSub, question] = await Promise.all([
         Submission.findOne({ match: matchId, team: match.teamA }).sort({ createdAt: -1 }),
-        Submission.findOne({ match: matchId, team: match.teamB }).sort({ createdAt: -1 })
+        Submission.findOne({ match: matchId, team: match.teamB }).sort({ createdAt: -1 }),
+        Question.findById(match.question).lean()
     ]);
 
     if (!teamASub || !teamBSub) {
@@ -167,8 +169,14 @@ export async function evaluateMatch(req: AuthRequest, res: Response) {
 
     logger.info("Running AI judge evaluation", { matchId });
 
-    const result = await runAiJudge(teamASub.code, teamBSub.code, teamASub.language);
+    // Pass problem context to AI for correctness evaluation
+    const problemContext = question
+        ? { title: question.title, description: question.description, testCases: question.testCases }
+        : null;
 
+    const result = await runAiJudge(teamASub.code, teamBSub.code, teamASub.language, problemContext);
+
+    const isTie = result.winner === "tie";
     const winnerTeam =
         result.winner === "teamA"
             ? match.teamA
@@ -185,7 +193,8 @@ export async function evaluateMatch(req: AuthRequest, res: Response) {
 
     const stored = await Result.create({
         match: match.id,
-        winner: winnerTeam ?? match.teamA, // Default to teamA for tie
+        winner: winnerTeam,
+        isTie,
         report: result.explanation,
         scores: [
             { team: match.teamA, score: result.scores.teamA },
@@ -201,7 +210,8 @@ export async function evaluateMatch(req: AuthRequest, res: Response) {
 
     logger.info("Match evaluation complete", {
         matchId: match.id,
-        winner: result.winner
+        winner: result.winner,
+        isTie
     });
 
     return res.json({ result: stored, ai: result, cached: false });

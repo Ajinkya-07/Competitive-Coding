@@ -188,6 +188,19 @@ Last updated: 2026-05-30
 - [x] Fixed MatchPage not syncing state on `match:started`
 - [x] Updated PROJECT_CONTEXT.md and PROGRESS.md
 
+## Updates (2026-06-07 #2) — AI Verdict, Violations, Tie Handling
+- [x] AI judge now receives problem statement + test cases (not just code)
+- [x] AI prompt enforces correctness-first: wrong solution = score 0
+- [x] AI winner is derived from scores (no random picks): higher score wins, equal = tie
+- [x] Fallback result uses score 0 (not 50) for failed evaluations
+- [x] Result model: `winner` is now nullable, added `isTie` boolean field
+- [x] evaluateMatch: no longer defaults tie winner to teamA
+- [x] Frontend: verdict UI shows "🤝 It's a Tie!" with yellow badge for ties
+- [x] Frontend: MatchResult type updated with `isTie` and nullable `winner`
+- [x] Violation fix: aggregate `$match` was comparing string to ObjectId → always 0
+- [x] Fix: cast `req.userId` to `new mongoose.Types.ObjectId()` in aggregate
+- [x] Updated PROJECT_CONTEXT.md and PROGRESS.md
+
 ## How to Update
 - Add date-stamped notes for completed milestones.
 - Move items from Pending -> In progress -> Completed as we ship.

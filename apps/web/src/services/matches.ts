@@ -12,7 +12,8 @@ export type Submission = {
 export type MatchResult = {
     _id: string;
     match: string;
-    winner: string;
+    winner: string | null;
+    isTie?: boolean;
     report: string;
     scores: Array<{ team: string; score: number }>;
     createdAt: string;

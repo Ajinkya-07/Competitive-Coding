@@ -2,7 +2,8 @@ import mongoose, { Schema } from "mongoose";
 
 export interface ResultDocument extends mongoose.Document {
     match: mongoose.Types.ObjectId;
-    winner: mongoose.Types.ObjectId;
+    winner: mongoose.Types.ObjectId | null;
+    isTie: boolean;
     report: string;
     scores: { team: mongoose.Types.ObjectId; score: number }[];
 }
@@ -10,7 +11,8 @@ export interface ResultDocument extends mongoose.Document {
 const resultSchema = new Schema<ResultDocument>(
     {
         match: { type: Schema.Types.ObjectId, ref: "Match", required: true },
-        winner: { type: Schema.Types.ObjectId, ref: "Team", required: true },
+        winner: { type: Schema.Types.ObjectId, ref: "Team", default: null },
+        isTie: { type: Boolean, default: false },
         report: { type: String, required: true },
         scores: [
             {

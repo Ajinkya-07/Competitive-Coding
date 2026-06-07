@@ -289,6 +289,17 @@ Build CodeArena: a real-time AI-powered hackathon tournament platform with Next.
 - Leaderboard: added nav link.
 - Bug: fixed triple socket connections per match page.
 - Bug: fixed MatchPage not syncing state on `match:started`.
+
+### Updates (2026-06-07 #2) — AI Verdict, Violations, Tie Handling
+- AI judge: now receives problem title, description, and test cases (was code-only).
+- AI judge: prompt enforces correctness-first scoring (wrong solution = 0).
+- AI judge: winner derived from scores, not AI choice (prevents random picks).
+- AI judge: equal scores → tie, not random winner.
+- Result model: `winner` nullable, new `isTie` field.
+- evaluateMatch: no longer defaults tie to teamA.
+- Violations: aggregate `$match` was comparing string userId to ObjectId → always returned 0.
+- Violations: fixed with `new mongoose.Types.ObjectId(req.userId)` cast.
+- Frontend: verdict shows "🤝 It's a Tie!" with yellow badge for ties.
 ## QA Checklist (Manual)
 1. Auth: signup + login, verify JWT token returned.
 2. Admin: create admin user (set role=admin in DB), access /admin and load data with token.

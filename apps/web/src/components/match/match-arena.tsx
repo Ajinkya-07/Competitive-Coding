@@ -48,7 +48,8 @@ interface MatchArenaProps {
   };
   result?: {
     report: string;
-    winner: string;
+    winner: string | null;
+    isTie?: boolean;
     scores: Array<{ team: string; score: number }>;
   } | null;
   matchStatus?: "pending" | "live" | "completed";
@@ -98,8 +99,9 @@ export function MatchArena({
   });
 
   const winnerName = useMemo(() => {
-    if (!result?.winner) {
-      return null;
+    if (!result) return null;
+    if (result.isTie || !result.winner) {
+      return "TIE";
     }
     if (teamA?._id === result.winner) {
       return teamA.name;
@@ -108,7 +110,7 @@ export function MatchArena({
       return teamB.name;
     }
     return "Unknown";
-  }, [result?.winner, teamA, teamB]);
+  }, [result, teamA, teamB]);
 
   const editorOptions = useMemo(
     () => ({
@@ -426,13 +428,19 @@ export function MatchArena({
                 <div className="rounded-2xl border border-neon-cyan/40 bg-gradient-to-r from-neon-cyan/10 to-neon-pink/10 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <div className="text-xs uppercase tracking-[0.3em] text-slate-400">Winner</div>
+                      <div className="text-xs uppercase tracking-[0.3em] text-slate-400">
+                        {winnerName === "TIE" ? "Result" : "Winner"}
+                      </div>
                       <div className="mt-2 text-lg text-white">
-                        {winnerName ?? "Awaiting winner"}
+                        {winnerName === "TIE" ? "🤝 It's a Tie!" : winnerName ?? "Awaiting result"}
                       </div>
                     </div>
-                    <span className="rounded-full border border-neon-cyan/40 bg-slate-950/70 px-3 py-1 text-[10px] uppercase tracking-[0.3em] text-neon-cyan">
-                      Completed
+                    <span className={`rounded-full border px-3 py-1 text-[10px] uppercase tracking-[0.3em] ${
+                      winnerName === "TIE"
+                        ? "border-yellow-400/40 bg-yellow-400/10 text-yellow-400"
+                        : "border-neon-cyan/40 bg-slate-950/70 text-neon-cyan"
+                    }`}>
+                      {winnerName === "TIE" ? "Tie" : "Completed"}
                     </span>
                   </div>
                   <div className="mt-3 text-xs text-slate-300">Match complete. Review scores and summary below.</div>

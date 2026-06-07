@@ -87,7 +87,7 @@ export async function logViolation(req: AuthRequest, res: Response) {
 
     // Get total violation count for this user in this match
     const totalViolations = await Violation.aggregate([
-        { $match: { match: match._id, user: req.userId } },
+        { $match: { match: new mongoose.Types.ObjectId(parsed.data.matchId), user: new mongoose.Types.ObjectId(req.userId!) } },
         { $group: { _id: null, total: { $sum: "$count" } } }
     ]);
 

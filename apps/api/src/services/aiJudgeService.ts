@@ -15,15 +15,24 @@ export interface AiJudgeResult {
     };
 }
 
-const SYSTEM_PROMPT = `You are an expert competitive programming judge. Compare the two code submissions. Evaluate correctness, time complexity, space complexity, optimization, readability, clean code practices, and edge case handling.
+const SYSTEM_PROMPT = `You are an expert competitive programming judge. You must evaluate two code submissions against a given PROBLEM STATEMENT and its EXPECTED TEST CASES.
+
+CRITICAL SCORING RULES:
+1. CORRECTNESS IS MANDATORY. If a solution does NOT correctly solve the problem (wrong logic, wrong output, doesn't handle the requirements), its score MUST be 0. Code quality alone does NOT earn points.
+2. A solution that produces incorrect output for the given test cases MUST receive score 0.
+3. Only solutions that correctly solve the problem should receive scores > 0.
+4. For correct solutions, then evaluate: time complexity, space complexity, optimization, readability, edge cases.
+5. If BOTH solutions are incorrect, BOTH scores must be 0 and winner must be "tie".
+6. If scores are EQUAL, winner MUST be "tie". Do NOT randomly pick a winner.
+7. The winner is the team with the HIGHER score. If teamA > teamB → "teamA". If teamB > teamA → "teamB". If equal → "tie".
 
 Return ONLY valid JSON matching this exact schema:
 {
   "winner": "teamA" | "teamB" | "tie",
-  "explanation": "string with detailed reasoning",
+  "explanation": "string with detailed reasoning about correctness first, then quality",
   "scores": { "teamA": number (0-100), "teamB": number (0-100) },
   "comparison": {
-    "correctness": "brief analysis",
+    "correctness": "Does each solution correctly solve the problem? Explain.",
     "timeComplexity": "brief analysis",
     "spaceComplexity": "brief analysis",
     "readability": "brief analysis",
@@ -40,7 +49,7 @@ function createFallbackResult(reason: string): AiJudgeResult {
     return {
         winner: "tie",
         explanation: `AI judge was unable to evaluate: ${reason}. Result is a tie by default.`,
-        scores: { teamA: 50, teamB: 50 },
+        scores: { teamA: 0, teamB: 0 },
         comparison: {
             correctness: "Unable to evaluate",
             timeComplexity: "Unable to evaluate",
@@ -63,26 +72,42 @@ function extractJson(content: string): string {
     return fenceMatch ? fenceMatch[1].trim() : trimmed;
 }
 
+export interface ProblemContext {
+    title: string;
+    description: string;
+    testCases: Array<{ input: string; output: string }>;
+}
+
 export async function runAiJudge(
     teamACode: string,
     teamBCode: string,
-    language: string
+    language: string,
+    problem?: ProblemContext | null
 ): Promise<AiJudgeResult> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), env.GROQ_TIMEOUT_MS);
 
     try {
+        const userContent: Record<string, unknown> = {
+            language,
+            teamA: teamACode.slice(0, 5000),
+            teamB: teamBCode.slice(0, 5000)
+        };
+
+        // Include problem statement and test cases for correctness evaluation
+        if (problem) {
+            userContent.problemTitle = problem.title;
+            userContent.problemDescription = problem.description.slice(0, 3000);
+            userContent.testCases = problem.testCases.slice(0, 10);
+        }
+
         const body = {
             model: env.GROQ_MODEL,
             messages: [
                 { role: "system", content: SYSTEM_PROMPT },
                 {
                     role: "user",
-                    content: JSON.stringify({
-                        language,
-                        teamA: teamACode.slice(0, 5000),  // Limit input size
-                        teamB: teamBCode.slice(0, 5000)
-                    })
+                    content: JSON.stringify(userContent)
                 }
             ],
             temperature: 0.2,
@@ -138,14 +163,18 @@ export async function runAiJudge(
                 return createFallbackResult("AI returned incomplete result structure");
             }
 
-            // Ensure winner is valid
-            if (!["teamA", "teamB", "tie"].includes(result.winner)) {
+            // Ensure scores are numbers in range
+            result.scores.teamA = Math.max(0, Math.min(100, Number(result.scores.teamA) || 0));
+            result.scores.teamB = Math.max(0, Math.min(100, Number(result.scores.teamB) || 0));
+
+            // ENFORCE: winner must match scores — don't trust AI blindly
+            if (result.scores.teamA > result.scores.teamB) {
+                result.winner = "teamA";
+            } else if (result.scores.teamB > result.scores.teamA) {
+                result.winner = "teamB";
+            } else {
                 result.winner = "tie";
             }
-
-            // Ensure scores are numbers in range
-            result.scores.teamA = Math.max(0, Math.min(100, Number(result.scores.teamA) || 50));
-            result.scores.teamB = Math.max(0, Math.min(100, Number(result.scores.teamB) || 50));
 
             logger.info("AI judge evaluation complete", {
                 winner: result.winner,
