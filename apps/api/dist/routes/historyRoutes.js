@@ -1,0 +1,10 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const historyController_1 = require("../controllers/historyController");
+const auth_1 = require("../middleware/auth");
+const errorHandler_1 = require("../middleware/errorHandler");
+const router = (0, express_1.Router)();
+router.get("/matches", auth_1.requireAuth, (0, errorHandler_1.asyncHandler)(historyController_1.listMatchHistory));
+router.get("/tournaments", auth_1.requireAuth, (0, errorHandler_1.asyncHandler)(historyController_1.listTournamentHistory));
+exports.default = router;

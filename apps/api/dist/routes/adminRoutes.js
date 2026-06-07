@@ -1,0 +1,18 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const adminController_1 = require("../controllers/adminController");
+const auth_1 = require("../middleware/auth");
+const requireAdmin_1 = require("../middleware/requireAdmin");
+const errorHandler_1 = require("../middleware/errorHandler");
+const router = (0, express_1.Router)();
+router.use(auth_1.requireAuth, requireAdmin_1.requireAdmin);
+router.get("/users", (0, errorHandler_1.asyncHandler)(adminController_1.listUsers));
+router.patch("/users/:userId/ban", (0, errorHandler_1.asyncHandler)(adminController_1.setUserBan));
+router.get("/tournaments", (0, errorHandler_1.asyncHandler)(adminController_1.listTournaments));
+router.patch("/tournaments/:tournamentId/status", (0, errorHandler_1.asyncHandler)(adminController_1.setTournamentStatus));
+router.get("/questions", (0, errorHandler_1.asyncHandler)(adminController_1.listQuestions));
+router.post("/questions", (0, errorHandler_1.asyncHandler)(adminController_1.createQuestion));
+router.get("/teams", (0, errorHandler_1.asyncHandler)(adminController_1.listTeams));
+router.post("/matches", (0, errorHandler_1.asyncHandler)(adminController_1.createMatch));
+exports.default = router;

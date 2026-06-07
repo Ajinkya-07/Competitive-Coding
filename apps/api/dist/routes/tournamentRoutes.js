@@ -1,0 +1,16 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const tournamentController_1 = require("../controllers/tournamentController");
+const auth_1 = require("../middleware/auth");
+const requireAdmin_1 = require("../middleware/requireAdmin");
+const errorHandler_1 = require("../middleware/errorHandler");
+const router = (0, express_1.Router)();
+router.get("/", (0, errorHandler_1.asyncHandler)(tournamentController_1.listTournaments));
+router.get("/:tournamentId", (0, errorHandler_1.asyncHandler)(tournamentController_1.getTournamentById));
+router.get("/:tournamentId/matches", auth_1.requireAuth, (0, errorHandler_1.asyncHandler)(tournamentController_1.listTournamentMatches));
+router.post("/", auth_1.requireAuth, requireAdmin_1.requireAdmin, (0, errorHandler_1.asyncHandler)(tournamentController_1.createTournament));
+router.post("/:tournamentId/register", auth_1.requireAuth, (0, errorHandler_1.asyncHandler)(tournamentController_1.registerTeam));
+router.post("/:tournamentId/bracket", auth_1.requireAuth, requireAdmin_1.requireAdmin, (0, errorHandler_1.asyncHandler)(tournamentController_1.generateBracketForTournament));
+router.post("/:tournamentId/advance", auth_1.requireAuth, requireAdmin_1.requireAdmin, (0, errorHandler_1.asyncHandler)(tournamentController_1.advanceTournament));
+exports.default = router;

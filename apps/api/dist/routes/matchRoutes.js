@@ -1,0 +1,15 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const matchController_1 = require("../controllers/matchController");
+const auth_1 = require("../middleware/auth");
+const requireAdmin_1 = require("../middleware/requireAdmin");
+const errorHandler_1 = require("../middleware/errorHandler");
+const rateLimiter_1 = require("../middleware/rateLimiter");
+const router = (0, express_1.Router)();
+router.post("/submit", auth_1.requireAuth, rateLimiter_1.matchSubmitLimiter, (0, errorHandler_1.asyncHandler)(matchController_1.submitCode));
+router.get("/:matchId", auth_1.requireAuth, (0, errorHandler_1.asyncHandler)(matchController_1.getMatch));
+router.get("/:matchId/result", auth_1.requireAuth, (0, errorHandler_1.asyncHandler)(matchController_1.getMatchResult));
+router.post("/:matchId/start", auth_1.requireAuth, requireAdmin_1.requireAdmin, (0, errorHandler_1.asyncHandler)(matchController_1.startMatch));
+router.post("/:matchId/evaluate", auth_1.requireAuth, requireAdmin_1.requireAdmin, rateLimiter_1.evaluateLimiter, (0, errorHandler_1.asyncHandler)(matchController_1.evaluateMatch));
+exports.default = router;
