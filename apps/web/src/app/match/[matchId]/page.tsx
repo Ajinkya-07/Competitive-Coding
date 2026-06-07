@@ -50,6 +50,7 @@ export default function MatchPage() {
     };
   }, [matchId, ready, token]);
 
+  // Single socket connection for the match page — shared by all child components
   useEffect(() => {
     if (!matchId || !token) {
       return;
@@ -57,7 +58,21 @@ export default function MatchPage() {
     const socket = createSocket(token);
     joinMatch(socket, matchId);
 
+    // Sync match state when admin starts the match
+    const handleStarted = (payload: { matchId: string; startsAt: string; endsAt: string }) => {
+      setMatch((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          status: "live",
+          startsAt: payload.startsAt,
+          endsAt: payload.endsAt
+        };
+      });
+    };
+
     const handleCompleted = async () => {
+      setMatch((prev) => prev ? { ...prev, status: "completed" } : prev);
       try {
         const data = await fetchMatchResult(matchId, token);
         setResult(data);
@@ -66,9 +81,11 @@ export default function MatchPage() {
       }
     };
 
+    socket.on("match:started", handleStarted);
     socket.on("match:completed", handleCompleted);
 
     return () => {
+      socket.off("match:started", handleStarted);
       socket.off("match:completed", handleCompleted);
     };
   }, [matchId, token]);

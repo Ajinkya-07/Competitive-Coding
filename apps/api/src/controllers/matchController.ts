@@ -6,6 +6,7 @@ import { Result } from "../models/Result";
 import { Team } from "../models/Team";
 import { runAiJudge } from "../services/aiJudgeService";
 import { getSocketServer } from "../sockets/socketStore";
+import { startTimerForMatch } from "../sockets";
 import type { AuthRequest } from "../middleware/auth";
 import { AppError } from "../middleware/errorHandler";
 import { isValidObjectId } from "../utils/validate";
@@ -118,6 +119,15 @@ export async function startMatch(req: AuthRequest, res: Response) {
         matchId: match.id,
         startsAt,
         endsAt
+    });
+
+    // Start server-side timer that emits match:timer:end when time expires
+    startTimerForMatch(io, match.id, endsAt.getTime());
+
+    // Emit match:timer so all connected clients sync immediately
+    io.to(`match:${match.id}`).emit("match:timer", {
+        matchId: match.id,
+        endsAt: endsAt.getTime()
     });
 
     logger.info("Match started", { matchId: match.id, durationMs });

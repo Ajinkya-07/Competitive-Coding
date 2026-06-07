@@ -8,6 +8,7 @@ import type { AuthRequest } from "../middleware/auth";
 import { AppError } from "../middleware/errorHandler";
 import { isValidObjectId } from "../utils/validate";
 import { logger } from "../config/logger";
+import { getSocketServer } from "../sockets/socketStore";
 
 const violationSchema = z.object({
     matchId: z.string(),
@@ -98,6 +99,20 @@ export async function logViolation(req: AuthRequest, res: Response) {
         type: parsed.data.type,
         totalViolations: totalCount
     });
+
+    // Emit real-time violation event to match room (for admin dashboard)
+    try {
+        const io = getSocketServer();
+        io.to(`match:${parsed.data.matchId}`).emit("match:violation", {
+            matchId: parsed.data.matchId,
+            userId: req.userId,
+            type: parsed.data.type,
+            count: violation?.count ?? 1,
+            totalViolations: totalCount
+        });
+    } catch {
+        // Socket may not be initialized in tests
+    }
 
     return res.status(200).json({
         violation,

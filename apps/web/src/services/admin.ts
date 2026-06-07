@@ -141,3 +141,22 @@ export function createTournament(payload: AdminTournamentPayload, token: string)
         token
     );
 }
+
+export type AdminViolation = {
+    _id: string;
+    match: string;
+    user: { _id: string; username: string; email: string };
+    team: { _id: string; name: string };
+    type: string;
+    count: number;
+    details: string;
+    createdAt: string;
+};
+
+export function fetchMatchViolations(matchId: string, token: string) {
+    return request<AdminViolation[]>(
+        `/api/anticheat/matches/${matchId}/violations`,
+        { method: "GET" },
+        token
+    );
+}

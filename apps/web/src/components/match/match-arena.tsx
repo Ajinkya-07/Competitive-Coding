@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useAntiCheat } from "@/hooks/useAntiCheat";
-import { createSocket, joinMatch, startMatchTimer } from "@/services/socket";
+import { createSocket, joinMatch } from "@/services/socket";
 import { startMatch, submitCode, type Submission } from "@/services/matches";
 
 const MonacoEditor = dynamic(() => import("@monaco-editor/react"), { ssr: false });
@@ -67,9 +67,8 @@ export function MatchArena({
   const { token, user } = useAuth();
   const [language, setLanguage] = useState("javascript");
   const [code, setCode] = useState(defaultCode.javascript);
-  const [output, setOutput] = useState("Ready to run.");
-  const [isRunning, setIsRunning] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [output, setOutput] = useState("Ready.");
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [matchState, setMatchState] = useState(matchStatus ?? "idle");
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -201,13 +200,7 @@ export function MatchArena({
     }
   }, [matchStatus]);
 
-  async function handleRun() {
-    setIsRunning(true);
-    setOutput("Mock run...\n");
-    await new Promise((resolve) => setTimeout(resolve, 800));
-    setOutput("Mock results only.\nAll sample tests passed.\nRuntime: 14ms\nMemory: 18MB");
-    setIsRunning(false);
-  }
+
 
   async function handleSubmit() {
     if (!token || !user?.id) {
@@ -249,7 +242,7 @@ export function MatchArena({
 
   async function handleStartTimer() {
     if (!token || user?.role !== "admin") {
-      setOutput("Only admins can start the match timer.");
+      setSubmitError("Only admins can start the match timer.");
       return;
     }
     if (matchState === "completed") {
@@ -258,11 +251,10 @@ export function MatchArena({
     try {
       const durationMs = 15 * 60_000;
       await startMatch(matchId, token, durationMs);
-      startMatchTimer(createSocket(token), matchId, durationMs);
+      // REST handler now emits socket events automatically — no manual socket call needed
       setMatchState("live");
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to start match";
-      setOutput(message);
       setSubmitError(message);
     }
   }
@@ -346,9 +338,6 @@ export function MatchArena({
                 </option>
               ))}
             </select>
-            <Button variant="outline" size="sm" onClick={handleRun} disabled={isRunning}>
-              {isRunning ? "Running" : "Mock Run"}
-            </Button>
             <Button variant="outline" size="sm" onClick={handleStartTimer} disabled={matchState === "completed"}>
               {matchState === "live" ? "Timer Live" : "Start Timer"}
             </Button>
@@ -407,7 +396,7 @@ export function MatchArena({
             {output}
           </pre>
           <div className="mt-3 text-xs text-slate-400">
-            Run output is mocked. The backend only supports submissions and AI evaluation.
+            Console output for submissions and status messages.
           </div>
           {submitError ? <div className="mt-3 text-xs text-neon-pink" role="alert">{submitError}</div> : null}
         </div>

@@ -9,6 +9,7 @@ import adminRoutes from "./adminRoutes";
 import teamRoutes from "./teamRoutes";
 import historyRoutes from "./historyRoutes";
 import antiCheatRoutes from "./antiCheatRoutes";
+import leaderboardRoutes from "./leaderboardRoutes";
 
 const router = Router();
 
@@ -36,5 +37,6 @@ router.use("/admin", adminRoutes);
 router.use("/teams", teamRoutes);
 router.use("/history", historyRoutes);
 router.use("/anticheat", antiCheatRoutes);
+router.use("/leaderboard", leaderboardRoutes);
 
 export default router;

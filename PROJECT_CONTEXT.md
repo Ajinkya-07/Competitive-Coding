@@ -58,7 +58,8 @@ Build CodeArena: a real-time AI-powered hackathon tournament platform with Next.
 - `/teams`
 - `/match/[matchId]`
 - `/admin`
-- Missing routes referenced in UI: `/match/preview`, `/profile`, `/leaderboard`.
+- `/leaderboard`
+- Missing routes referenced in UI: `/profile`.
 
 ### Backend (apps/api)
 - Express REST API with JWT auth and rate limiting.
@@ -144,6 +145,9 @@ Build CodeArena: a real-time AI-powered hackathon tournament platform with Next.
 - GET /api/anticheat/matches/:matchId/violations/me — Get user violation count
 - GET /api/anticheat/matches/:matchId/violations — Admin: list all violations for match
 
+### Leaderboard (NEW)
+- GET /api/leaderboard — Public leaderboard with rankings, scores, submissions
+
 ## Socket Events (Current)
 ### Presence
 - presence:join { userId }
@@ -166,6 +170,9 @@ Build CodeArena: a real-time AI-powered hackathon tournament platform with Next.
 - friend:request { friendRequest }
 - friend:accepted { friendRequest }
 - friend:removed { userId }
+
+### Anti-Cheat
+- match:violation { matchId, userId, type, count, totalViolations }
 
 ## Environment Variables
 ### Backend (apps/api/.env)
@@ -268,6 +275,20 @@ Build CodeArena: a real-time AI-powered hackathon tournament platform with Next.
 - Match result states clarified (pending/live/completed messaging).
 - Team roster now displays member IDs and highlights current management limits.
 
+### Updates (2026-06-07) — Timer, Mock Run, Violations, Leaderboard
+- Timer: consolidated REST+socket into single REST call that auto-starts server timer.
+- Timer: MatchHeader uses client-side countdown from server `endsAt` (no tick dependency).
+- Timer: late joiners/reconnects get `endsAt` on `match:join`.
+- Timer: removed `match:timer:start` socket event + `startMatchTimer` export.
+- Timer: MatchHeader no longer creates redundant socket connection.
+- Mock Run: removed button, handler, isRunning state, mock console note.
+- Violations: backend emits `match:violation` socket event on log.
+- Violations: admin dashboard has Violations section with real-time updates.
+- Leaderboard: new `GET /api/leaderboard` endpoint.
+- Leaderboard: new `/leaderboard` page with auto-refresh.
+- Leaderboard: added nav link.
+- Bug: fixed triple socket connections per match page.
+- Bug: fixed MatchPage not syncing state on `match:started`.
 ## QA Checklist (Manual)
 1. Auth: signup + login, verify JWT token returned.
 2. Admin: create admin user (set role=admin in DB), access /admin and load data with token.

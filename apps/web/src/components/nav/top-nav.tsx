@@ -43,6 +43,9 @@ export function TopNav() {
           <Link className={getLinkClass("/teams")} href="/teams">
             Teams
           </Link>
+          <Link className={getLinkClass("/leaderboard")} href="/leaderboard">
+            Leaderboard
+          </Link>
           <Link className={getLinkClass("/dashboard")} href="/dashboard">
             Dashboard
           </Link>
@@ -101,6 +104,9 @@ export function TopNav() {
           </Link>
           <Link className={getLinkClass("/teams")} href="/teams" onClick={handleNavClick}>
             Teams
+          </Link>
+          <Link className={getLinkClass("/leaderboard")} href="/leaderboard" onClick={handleNavClick}>
+            Leaderboard
           </Link>
           <Link className={getLinkClass("/dashboard")} href="/dashboard" onClick={handleNavClick}>
             Dashboard

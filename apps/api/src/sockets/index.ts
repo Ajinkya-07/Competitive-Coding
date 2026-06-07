@@ -7,7 +7,29 @@ import { User } from "../models/User";
 import { verifyAccessToken } from "../utils/jwt";
 
 const onlineUsers = new Map<string, string>();
-const matchTimers = new Map<string, NodeJS.Timeout>();
+export const matchTimers = new Map<string, NodeJS.Timeout>();
+
+/**
+ * Start a server-side timer that emits match:timer:end when time expires.
+ * Called from matchController.startMatch after saving to DB.
+ */
+export function startTimerForMatch(io: Server, matchId: string, endsAt: number) {
+    const existing = matchTimers.get(matchId);
+    if (existing) clearInterval(existing);
+
+    const interval = setInterval(() => {
+        const remainingMs = endsAt - Date.now();
+        if (remainingMs <= 0) {
+            clearInterval(interval);
+            matchTimers.delete(matchId);
+            io.to(`match:${matchId}`).emit("match:timer:end", { matchId });
+            return;
+        }
+    }, 1000);
+
+    matchTimers.set(matchId, interval);
+    logger.info("Match timer started", { matchId, endsAtMs: endsAt });
+}
 
 export function registerSocketHandlers(io: Server) {
     // Socket authentication middleware
@@ -93,7 +115,7 @@ export function registerSocketHandlers(io: Server) {
                 if (!team) return;
                 socket.join(`match:${matchId}`);
 
-                // Send current state to participant
+                // Send current state to participant (late join / reconnect)
                 if (match.status === "live" && match.endsAt) {
                     socket.emit("match:timer", { matchId, endsAt: match.endsAt.getTime() });
                 }
@@ -102,33 +124,6 @@ export function registerSocketHandlers(io: Server) {
                     error: err instanceof Error ? err.message : String(err)
                 });
             }
-        });
-
-        // Match timer (admin only)
-        socket.on("match:timer:start", ({ matchId, durationMs }: { matchId: string; durationMs: number }) => {
-            if (socket.data.role !== "admin") return;
-            if (typeof matchId !== "string" || !matchId) return;
-            if (typeof durationMs !== "number" || durationMs <= 0 || durationMs > 30 * 60_000) return;
-
-            const existing = matchTimers.get(matchId);
-            if (existing) clearInterval(existing);
-
-            const endsAt = Date.now() + durationMs;
-            io.to(`match:${matchId}`).emit("match:timer", { matchId, endsAt });
-
-            const interval = setInterval(() => {
-                const remainingMs = endsAt - Date.now();
-                if (remainingMs <= 0) {
-                    clearInterval(interval);
-                    matchTimers.delete(matchId);
-                    io.to(`match:${matchId}`).emit("match:timer:end", { matchId });
-                    return;
-                }
-                io.to(`match:${matchId}`).emit("match:timer:tick", { matchId, remainingMs });
-            }, 1000);
-
-            matchTimers.set(matchId, interval);
-            logger.info("Match timer started", { matchId, durationMs });
         });
 
         // Disconnect

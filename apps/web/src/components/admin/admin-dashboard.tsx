@@ -13,10 +13,12 @@ import {
   fetchAdminUsers,
   setTournamentStatus,
   setUserBan,
+  fetchMatchViolations,
   type AdminQuestion,
   type AdminTeam,
   type AdminTournament,
-  type AdminUser
+  type AdminUser,
+  type AdminViolation
 } from "@/services/admin";
 import { evaluateMatch } from "@/services/matches";
 import {
@@ -25,6 +27,7 @@ import {
   listTournamentMatches,
   type TournamentMatch
 } from "@/services/tournaments";
+import { createSocket, joinMatch } from "@/services/socket";
 
 const statusOptions: AdminTournament["status"][] = ["draft", "open", "in_progress", "completed"];
 
@@ -60,6 +63,10 @@ export function AdminDashboard() {
   const [matchListTournamentId, setMatchListTournamentId] = useState("");
   const [matchList, setMatchList] = useState<TournamentMatch[]>([]);
   const [matchListLoading, setMatchListLoading] = useState(false);
+  const [violationsMatchId, setViolationsMatchId] = useState("");
+  const [violations, setViolations] = useState<AdminViolation[]>([]);
+  const [violationsLoading, setViolationsLoading] = useState(false);
+  const [violationsError, setViolationsError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!token) {
@@ -333,6 +340,38 @@ export function AdminDashboard() {
       setMatchListLoading(false);
     }
   }
+
+  async function handleLoadViolations() {
+    if (!violationsMatchId || !token) return;
+    setViolationsLoading(true);
+    setViolationsError(null);
+    try {
+      const data = await fetchMatchViolations(violationsMatchId, token);
+      setViolations(data);
+    } catch (err) {
+      setViolationsError(err instanceof Error ? err.message : "Failed to load violations");
+    } finally {
+      setViolationsLoading(false);
+    }
+  }
+
+  // Realtime violation updates via socket
+  useEffect(() => {
+    if (!violationsMatchId || !token) return;
+    const socket = createSocket(token);
+    joinMatch(socket, violationsMatchId);
+
+    const handleViolation = () => {
+      // Refresh violations when a new one comes in
+      void handleLoadViolations();
+    };
+
+    socket.on("match:violation", handleViolation);
+    return () => {
+      socket.off("match:violation", handleViolation);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [violationsMatchId, token]);
 
   return (
     <div className="space-y-8">
@@ -815,6 +854,66 @@ export function AdminDashboard() {
           <Button size="sm" onClick={() => void handleEvaluateMatch()} disabled={loading || !token}>
             {loading ? "Evaluating" : "Evaluate match"}
           </Button>
+        </div>
+      </section>
+
+      <section className="rounded-3xl border border-white/10 bg-slate-950/70 p-6">
+        <div className="text-xs uppercase tracking-[0.4em] text-yellow-400">Violations</div>
+        <h2 className="mt-2 text-xl font-semibold text-white">Match violation log</h2>
+        <div className="mt-6 grid gap-4 md:grid-cols-[1fr_auto]">
+          <label className="sr-only" htmlFor="violations-match-id">
+            Match ID
+          </label>
+          <input
+            id="violations-match-id"
+            className="rounded-2xl border border-white/10 bg-slate-950/80 px-4 py-3 text-sm text-slate-200"
+            placeholder="Match ID"
+            value={violationsMatchId}
+            onChange={(event) => setViolationsMatchId(event.target.value)}
+          />
+          <Button size="sm" onClick={() => void handleLoadViolations()} disabled={violationsLoading || !token || !violationsMatchId}>
+            {violationsLoading ? "Loading" : "Load Violations"}
+          </Button>
+        </div>
+        {violationsError ? <p className="mt-4 text-sm text-neon-pink" role="alert">{violationsError}</p> : null}
+        <div className="mt-6">
+          {violationsLoading ? (
+            <div className="flex items-center gap-3 py-8 justify-center">
+              <div className="h-5 w-5 animate-spin rounded-full border-2 border-yellow-400 border-t-transparent" />
+              <span className="text-sm text-slate-400">Loading violations...</span>
+            </div>
+          ) : violations.length === 0 && violationsMatchId ? (
+            <div className="text-sm text-slate-400 py-8 text-center">No violations found for this match.</div>
+          ) : violations.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-white/10">
+                    <th className="px-4 py-2 text-left text-xs uppercase tracking-[0.3em] text-slate-400">User</th>
+                    <th className="px-4 py-2 text-left text-xs uppercase tracking-[0.3em] text-slate-400">Team</th>
+                    <th className="px-4 py-2 text-left text-xs uppercase tracking-[0.3em] text-slate-400">Type</th>
+                    <th className="px-4 py-2 text-right text-xs uppercase tracking-[0.3em] text-slate-400">Count</th>
+                    <th className="px-4 py-2 text-right text-xs uppercase tracking-[0.3em] text-slate-400">Time</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {violations.map((v) => (
+                    <tr key={v._id} className="border-b border-white/5 hover:bg-white/5 transition">
+                      <td className="px-4 py-3 text-white">{v.user?.username ?? v.user?._id ?? "Unknown"}</td>
+                      <td className="px-4 py-3 text-slate-300">{v.team?.name ?? "—"}</td>
+                      <td className="px-4 py-3">
+                        <span className="rounded-full border border-yellow-500/30 bg-yellow-500/10 px-2 py-0.5 text-xs text-yellow-400">
+                          {v.type.replace("_", " ")}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right text-white font-semibold">{v.count}</td>
+                      <td className="px-4 py-3 text-right text-xs text-slate-500">{new Date(v.createdAt).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
         </div>
       </section>
     </div>

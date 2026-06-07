@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { createSocket, joinMatch } from "@/services/socket";
+import { useEffect, useMemo, useState, useRef } from "react";
+import { createSocket } from "@/services/socket";
 import { useAuth } from "@/hooks/useAuth";
 
 interface MatchHeaderProps {
@@ -19,67 +19,81 @@ function formatTime(totalMs: number) {
   return `${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
 }
 
-export function MatchHeader({ matchId, durationMs = 15 * 60_000, teamA, teamB, endsAt }: MatchHeaderProps) {
+export function MatchHeader({ matchId, durationMs = 15 * 60_000, teamA, teamB, endsAt: endsAtProp }: MatchHeaderProps) {
   const { token } = useAuth();
+  // Server endsAt is the single source of truth
+  const endsAtRef = useRef<number | null>(endsAtProp && endsAtProp > Date.now() ? endsAtProp : null);
   const [remainingMs, setRemainingMs] = useState(() => {
-    // If endsAt is provided and is in the future, use it
-    if (endsAt && endsAt > Date.now()) {
-      return Math.max(0, endsAt - Date.now());
+    if (endsAtProp && endsAtProp > Date.now()) {
+      return Math.max(0, endsAtProp - Date.now());
     }
     return durationMs;
   });
-  const [status, setStatus] = useState(() => {
-    // If endsAt is in the future, we're live
-    if (endsAt && endsAt > Date.now()) {
-      return "live";
-    }
+  const [status, setStatus] = useState<"waiting" | "live" | "ended">(() => {
+    if (endsAtProp && endsAtProp > Date.now()) return "live";
     return "waiting";
   });
 
+  // Update when endsAtProp changes (e.g., from match data fetch)
   useEffect(() => {
-    // Only reset if endsAt is not provided
-    if (!endsAt) {
-      setRemainingMs(durationMs);
+    if (endsAtProp && endsAtProp > Date.now()) {
+      endsAtRef.current = endsAtProp;
+      setStatus("live");
+      setRemainingMs(Math.max(0, endsAtProp - Date.now()));
     }
-  }, [durationMs, endsAt]);
+  }, [endsAtProp]);
 
+  // Client-side countdown interval — ticks every second using server endsAt
   useEffect(() => {
-    if (!token) {
-      return;
-    }
+    if (status !== "live" || !endsAtRef.current) return;
+
+    const tick = () => {
+      const now = Date.now();
+      const remaining = Math.max(0, (endsAtRef.current ?? 0) - now);
+      setRemainingMs(remaining);
+      if (remaining <= 0) {
+        setStatus("ended");
+      }
+    };
+
+    tick(); // immediate first tick
+    const interval = setInterval(tick, 1000);
+    return () => clearInterval(interval);
+  }, [status]);
+
+  // Listen for socket events (no redundant join — parent page already joins)
+  useEffect(() => {
+    if (!token) return;
 
     const socket = createSocket(token);
-    joinMatch(socket, matchId);
+    // Do NOT call joinMatch here — MatchPage already joins
 
     const handleStarted = (payload: { endsAt: string }) => {
-      const endsAt = new Date(payload.endsAt).getTime();
+      const serverEndsAt = new Date(payload.endsAt).getTime();
+      endsAtRef.current = serverEndsAt;
       setStatus("live");
-      setRemainingMs(Math.max(0, endsAt - Date.now()));
+      setRemainingMs(Math.max(0, serverEndsAt - Date.now()));
     };
 
     const handleTimer = (payload: { endsAt: number }) => {
+      endsAtRef.current = payload.endsAt;
       setStatus("live");
       setRemainingMs(Math.max(0, payload.endsAt - Date.now()));
-    };
-
-    const handleTick = (payload: { remainingMs: number }) => {
-      setRemainingMs(Math.max(0, payload.remainingMs));
     };
 
     const handleTimerEnd = () => {
       setStatus("ended");
       setRemainingMs(0);
+      endsAtRef.current = null;
     };
 
     socket.on("match:started", handleStarted);
     socket.on("match:timer", handleTimer);
-    socket.on("match:timer:tick", handleTick);
     socket.on("match:timer:end", handleTimerEnd);
 
     return () => {
       socket.off("match:started", handleStarted);
       socket.off("match:timer", handleTimer);
-      socket.off("match:timer:tick", handleTick);
       socket.off("match:timer:end", handleTimerEnd);
     };
   }, [matchId, token]);

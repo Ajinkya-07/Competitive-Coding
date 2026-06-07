@@ -1,0 +1,141 @@
+# CodeArena — Timer, Mock Removal, Violations, Leaderboard & Bug Fixes
+
+## Root Cause Analysis
+
+### 1. Timer Not Syncing in Real-Time
+**Root cause:** The `startMatch` REST endpoint (L84-126 in [matchController.ts](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/apps/api/src/controllers/matchController.ts)) saves `startsAt`/`endsAt` to DB and emits `match:started`, but the **socket timer tick loop** (`match:timer:start` on L108-131 in [sockets/index.ts](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/apps/api/src/sockets/index.ts)) is a *separate* client-initiated event. The admin client calls **both** `startMatch()` REST + `startMatchTimer()` socket (L260-261 in [match-arena.tsx](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/apps/web/src/components/match/match-arena.tsx)), but:
+- The socket tick timer is redundant — server already stores `endsAt` 
+- Late joiners/reconnects get `match:timer` with `endsAt` but no ticks if the socket timer wasn't started
+- Client timer counts down from `endsAt` prop but also overwrites from socket ticks, causing drift
+- `MatchHeader` creates *its own* socket + join (L51-52) — redundant with `MatchPage` and `MatchArena` doing the same
+
+**Fix:** Remove the client-side `match:timer:start` socket event entirely. Instead, the `startMatch` REST handler will auto-start the server-side tick interval. The `MatchHeader` timer will compute remaining time purely from `endsAt` (server timestamp) with a local `setInterval`. Late joiners get `endsAt` on `match:join`. No socket ticks needed — client-side countdown from server `endsAt` is authoritative.
+
+### 2. Mock Run Button
+**Root cause:** `handleRun()` (L204-210 in match-arena.tsx) produces fake output. No backend code execution endpoint exists.
+**Fix:** Remove the Mock Run button and handler completely.
+
+### 3. Violations Tab Broken
+**Root cause:** The admin dashboard has **no violations tab at all** — violations are only shown inline in match-arena.tsx for the participant who triggers them. The admin `GET /api/anticheat/matches/:matchId/violations` endpoint exists but has no frontend consumer.
+**Fix:** Add a Violations section to admin dashboard that lets admin enter a match ID, fetch violations, and display them with proper empty/loading/error states. Add realtime violation push via socket.
+
+### 4. No Leaderboard
+**Root cause:** `/leaderboard` route is listed as missing in PROJECT_CONTEXT.md. No leaderboard API or page exists.
+**Fix:** Create `GET /api/leaderboard` backend endpoint that aggregates user wins/losses/scores, and a `/leaderboard` frontend page.
+
+---
+
+## Proposed Changes
+
+### 1. Real-Time Contest Timer Fix
+
+#### [MODIFY] [matchController.ts](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/apps/api/src/controllers/matchController.ts)
+- After saving match as `live` with `startsAt`/`endsAt`, also start the server-side interval timer (moved from socket handler to REST handler)
+- Import and use the `matchTimers` map and `getSocketServer`
+
+#### [MODIFY] [sockets/index.ts](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/apps/api/src/sockets/index.ts)
+- Export `matchTimers` map so `matchController` can start timers
+- Remove the `match:timer:start` socket event handler (no longer needed — REST handler starts timer)
+- Add new exported function `startTimerForMatch(io, matchId, endsAt)` for reuse
+
+#### [MODIFY] [match-header.tsx](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/apps/web/src/components/match/match-header.tsx)
+- Remove redundant `createSocket`/`joinMatch` calls (parent page already joins)
+- Use `endsAt` prop as source of truth, with local `setInterval` for countdown
+- Listen for `match:started` and `match:timer` to update `endsAt` 
+- Compute remaining time client-side using `endsAt - Date.now()`
+- Handle reconnects: on `match:timer` event, reset the `endsAt` value
+
+#### [MODIFY] [match-arena.tsx](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/apps/web/src/components/match/match-arena.tsx)
+- Remove `startMatchTimer()` socket call from `handleStartTimer()` — REST call now handles everything
+- Remove import of `startMatchTimer`
+
+#### [MODIFY] [page.tsx (match)](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/apps/web/src/app/match/%5BmatchId%5D/page.tsx)
+- Pass `match` state setter to receive `match:started` updates for live status sync
+- Listen for `match:started` to update match state (including `endsAt`, `status`)
+
+#### [MODIFY] [socket.ts (web service)](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/apps/web/src/services/socket.ts)
+- Remove `startMatchTimer` export (no longer used)
+
+---
+
+### 2. Remove Mock Run
+
+#### [MODIFY] [match-arena.tsx](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/apps/web/src/components/match/match-arena.tsx)
+- Remove `handleRun()` function
+- Remove `isRunning` state
+- Remove the "Mock Run" button
+- Remove "Run output is mocked" console note
+
+---
+
+### 3. Violations System Fix
+
+#### [MODIFY] [sockets/index.ts](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/apps/api/src/sockets/index.ts)  
+- When a violation is logged, emit `match:violation` to the match room so admin gets real-time updates
+
+#### [MODIFY] [antiCheatController.ts](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/apps/api/src/controllers/antiCheatController.ts)
+- After logging violation, emit `match:violation` via socket to the match room
+
+#### [MODIFY] [admin-dashboard.tsx](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/apps/web/src/components/admin/admin-dashboard.tsx)
+- Add "Violations" section with match ID input
+- Fetch violations from `GET /api/anticheat/matches/:matchId/violations`
+- Display violations in a table: user, type, count, timestamp
+- Handle empty, loading, error states
+- Listen for `match:violation` socket events for real-time updates
+
+#### [MODIFY] [admin.ts (service)](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/apps/web/src/services/admin.ts)
+- Add `fetchMatchViolations(matchId, token)` function
+
+---
+
+### 4. Leaderboard
+
+#### [NEW] [leaderboardController.ts](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/apps/api/src/controllers/leaderboardController.ts)
+- `GET /api/leaderboard` — aggregate user stats from User model (wins, losses, rank) + Submission counts + Result scores
+- Efficient aggregation pipeline
+
+#### [NEW] [leaderboardRoutes.ts](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/apps/api/src/routes/leaderboardRoutes.ts)
+- Wire up the leaderboard route
+
+#### [MODIFY] [routes/index.ts](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/apps/api/src/routes/index.ts)
+- Add leaderboard routes
+
+#### [NEW] [leaderboard service](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/apps/web/src/services/leaderboard.ts)
+- `fetchLeaderboard()` client function
+
+#### [NEW] [leaderboard page](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/apps/web/src/app/leaderboard/page.tsx)
+- Full leaderboard page with rank, username, score, wins/losses, submission count
+- Auto-refresh via polling (every 30s)
+- Styled with neon theme
+
+#### [MODIFY] [top-nav.tsx](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/apps/web/src/components/nav/top-nav.tsx)
+- Add Leaderboard link in nav
+
+---
+
+### 5. Bug Fixes
+- Fix `MatchHeader` redundant socket connection (creates 3rd connection per match page)
+- Fix `MatchPage` not updating match state on `match:started` event (timer stays "waiting" until page refresh)
+- Fix `startMatch` timer start needing two separate calls (REST + socket)
+- Fix timer relying on socket ticks (network-dependent, drifts) instead of server `endsAt`
+
+---
+
+### 6. Documentation
+
+#### [MODIFY] [PROJECT_CONTEXT.md](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/PROJECT_CONTEXT.md)
+#### [MODIFY] [PROGRESS.md](file:///d:/Sem%202%20project/Code%20Arena/Code-Arena/PROGRESS.md)
+
+---
+
+## Verification Plan
+
+### Manual Verification
+1. Start API and web servers
+2. Admin starts match → timer appears instantly for all connected participants  
+3. Late joiner opens match → sees correct remaining time
+4. Page refresh → timer shows correct remaining time
+5. Mock Run button is gone
+6. Admin can view violations for a match in admin dashboard
+7. Leaderboard page shows ranked users with scores
+8. No console errors, no broken socket connections

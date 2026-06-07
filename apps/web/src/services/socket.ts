@@ -41,7 +41,3 @@ export function joinPresence(socket: Socket) {
 export function joinMatch(socket: Socket, matchId: string) {
     socket.emit("match:join", matchId);
 }
-
-export function startMatchTimer(socket: Socket, matchId: string, durationMs: number) {
-    socket.emit("match:timer:start", { matchId, durationMs });
-}

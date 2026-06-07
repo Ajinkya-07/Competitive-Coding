@@ -171,6 +171,23 @@ Last updated: 2026-05-30
 6) Admin question bank and match creation UI
 7) Observability and deployment readiness
 
+## Updates (2026-06-07) — Timer, Violations, Leaderboard, Mock Removal
+- [x] Timer consolidated: REST `startMatch` now auto-starts server interval + emits socket events
+- [x] Removed `match:timer:start` socket event (was redundant)
+- [x] MatchHeader no longer creates redundant socket — uses parent join
+- [x] Client countdown uses server `endsAt` (no tick dependency)
+- [x] Late joiners/reconnects get `endsAt` on `match:join`
+- [x] Removed Mock Run button + handler + isRunning state
+- [x] Removed `startMatchTimer` socket export
+- [x] Backend emits `match:violation` socket event on violation log
+- [x] Admin dashboard Violations section: load + real-time socket updates
+- [x] New `GET /api/leaderboard` endpoint (aggregates user stats + scores + submissions)
+- [x] New `/leaderboard` page with auto-refresh, loading/error/empty states
+- [x] Added Leaderboard link to nav
+- [x] Fixed triple socket connections per match page
+- [x] Fixed MatchPage not syncing state on `match:started`
+- [x] Updated PROJECT_CONTEXT.md and PROGRESS.md
+
 ## How to Update
 - Add date-stamped notes for completed milestones.
 - Move items from Pending -> In progress -> Completed as we ship.
