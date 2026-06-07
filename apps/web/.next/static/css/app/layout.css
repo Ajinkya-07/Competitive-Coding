@@ -871,6 +871,9 @@ video {
   --tw-border-opacity: 1;
   border-color: rgb(250 204 21 / var(--tw-border-opacity, 1));
 }
+.border-yellow-400\/40 {
+  border-color: rgb(250 204 21 / 0.4);
+}
 .border-yellow-500\/20 {
   border-color: rgb(234 179 8 / 0.2);
 }
@@ -939,6 +942,9 @@ video {
 }
 .bg-white\/5 {
   background-color: rgb(255 255 255 / 0.05);
+}
+.bg-yellow-400\/10 {
+  background-color: rgb(250 204 21 / 0.1);
 }
 .bg-yellow-500\/10 {
   background-color: rgb(234 179 8 / 0.1);

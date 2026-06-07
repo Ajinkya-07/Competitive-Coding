@@ -1,8 +1,9 @@
 {
-  "/auth/login/page": "app/auth/login/page.js",
-  "/leaderboard/page": "app/leaderboard/page.js",
+  "/dashboard/page": "app/dashboard/page.js",
   "/admin/page": "app/admin/page.js",
-  "/tournaments/page": "app/tournaments/page.js",
   "/tournaments/[tournamentId]/page": "app/tournaments/[tournamentId]/page.js",
-  "/match/[matchId]/page": "app/match/[matchId]/page.js"
+  "/tournaments/page": "app/tournaments/page.js",
+  "/match/[matchId]/page": "app/match/[matchId]/page.js",
+  "/leaderboard/page": "app/leaderboard/page.js",
+  "/_not-found/page": "app/_not-found/page.js"
 }
